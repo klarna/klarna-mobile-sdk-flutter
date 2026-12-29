@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         // Pin exactly so CI resolves deterministically. Bump deliberately.
-        .package(url: "https://github.com/klarna/klarna-mobile-sdk-ios", exact: "2.16.1")
+        .package(url: "https://github.com/klarna/klarna-mobile-sdk-ios", exact: "2.19.3")
     ],
     targets: [
         .target(

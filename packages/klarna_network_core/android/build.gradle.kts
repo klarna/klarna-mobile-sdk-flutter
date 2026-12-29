@@ -88,7 +88,7 @@ configurations.all {
 }
 
 dependencies {
-    implementation("com.klarna.mobile.sdk:klarna-network-core:2.16.1")
+    implementation("com.klarna.mobile.sdk:klarna-network-core:2.19.1")
 
     // @RestrictTo on the instance-store accessor. Declared without a version:
     // the Flutter embedding pins `androidx.annotation` `strictly 1.9.0` under

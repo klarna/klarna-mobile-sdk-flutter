@@ -10,6 +10,7 @@ import 'package:klarna_network_core/src/latest_platform_view_props_delivery.dart
 import 'klarna_messaging_configuration.dart';
 import 'klarna_messaging_events.dart';
 import 'klarna_messaging_height.dart';
+import 'klarna_messaging_style.dart';
 
 const String _kViewType = 'com.klarna.mobile.sdk/messaging_placement';
 
@@ -47,6 +48,8 @@ class _KlarnaMessagingPlacementViewState
   double _nativeViewHeight = 0;
   bool _hasReceivedResize = false;
 
+  Map<String, Object?>? _sentProps;
+
   @override
   void initState() {
     super.initState();
@@ -60,15 +63,30 @@ class _KlarnaMessagingPlacementViewState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncProps();
+  }
+
+  @override
   void didUpdateWidget(KlarnaMessagingPlacementView oldWidget) {
     super.didUpdateWidget(oldWidget);
     _registerCallbacks();
-    if (_idOf(oldWidget.instance) != _idOf(widget.instance) ||
-        oldWidget.configuration != widget.configuration) {
-      _nativeViewHeight = 0;
-      _hasReceivedResize = false;
-      _propsDelivery.update(_props);
+    _syncProps();
+  }
+
+  // Compares the sent values, not the configurations: native reports a new
+  // height only when a value it receives changes.
+  void _syncProps() {
+    final props = _buildProps();
+    final previous = _sentProps;
+    _sentProps = props;
+    if (previous == null || mapEquals(previous, props)) {
+      return;
     }
+    _nativeViewHeight = 0;
+    _hasReceivedResize = false;
+    _propsDelivery.update(props);
   }
 
   void _registerCallbacks() {
@@ -105,7 +123,7 @@ class _KlarnaMessagingPlacementViewState
     );
   }
 
-  Map<String, Object?> get _props => <String, Object?>{
+  Map<String, Object?> _buildProps() => <String, Object?>{
         'instanceId': _idOf(widget.instance),
         // ignore: invalid_use_of_internal_member
         'placementType': widget.configuration.placementWireKind,
@@ -113,11 +131,28 @@ class _KlarnaMessagingPlacementViewState
         'currency': widget.configuration.currency,
         // ignore: invalid_use_of_internal_member
         'theme': widget.configuration.theme?.wireValue ?? '',
+        // ignore: invalid_use_of_internal_member
+        'textAlignment': _style?.textAlignment?.wireValue,
+        // ignore: invalid_use_of_internal_member
+        'badgeAlignment': _style?.badgeAlignment?.wireValue,
+        'fontAsset': _style?.fontAsset,
+        'fontSize': _validFontSize(_style?.fontSize),
+        // `toARGB32` needs Flutter 3.27; the package supports 3.22.
+        // ignore: deprecated_member_use
+        'textColor': _style?.textColor?.value,
+        // UiKitView passes no direction; Android gets it only at creation.
+        'layoutDirection':
+            Directionality.of(context) == TextDirection.rtl ? 'rtl' : 'ltr',
       };
+
+  KlarnaMessagingPlacementStyle? get _style => widget.configuration.style;
+
+  static double? _validFontSize(double? size) =>
+      size != null && size.isFinite && size > 0 ? size : null;
 
   Map<String, Object?> get _creationParams => <String, Object?>{
         'viewId': _viewId,
-        ..._props,
+        ..._sentProps!,
       };
 
   double get _resolvedHeight {

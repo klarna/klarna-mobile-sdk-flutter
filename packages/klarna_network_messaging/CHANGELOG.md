@@ -2,6 +2,15 @@
 
 All notable changes to this package will be documented in this file.
 
+## 2.3.0
+
+- Added `KlarnaMessagingPlacementStyle` to style the messaging placement
+  (text alignment, badge alignment, font, font size and text color) through the
+  new `style` option of `KlarnaMessagingPlacementConfiguration`.
+- The messaging placement on iOS now follows the layout direction of the
+  surrounding `Directionality`, including right-to-left.
+- Updated the Klarna Mobile SDK to iOS 2.19.3 and Android 2.19.1.
+
 ## 2.2.0
 
 - Added `klarna.messaging.prequalification.initiate` to start the Klarna Network

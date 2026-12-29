@@ -93,8 +93,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.klarna.mobile.sdk:klarna-network-payment:2.16.1")
-    implementation("com.klarna.mobile.sdk:klarna-network-payment-button:2.16.1")
+    implementation("com.klarna.mobile.sdk:klarna-network-payment:2.19.1")
+    implementation("com.klarna.mobile.sdk:klarna-network-payment-button:2.19.1")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test")
     testImplementation("org.mockito:mockito-core:5.24.0")

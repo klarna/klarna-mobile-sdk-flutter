@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show internal;
 import 'package:klarna_network_core/klarna_network_core.dart';
 
+import 'klarna_messaging_style.dart';
+
 /// Configuration describing a Klarna messaging placement to render.
 final class KlarnaMessagingPlacementConfiguration {
   /// Creates a configuration for an auto-sizing credit promotion placement.
@@ -8,6 +10,7 @@ final class KlarnaMessagingPlacementConfiguration {
     required this.amount,
     required this.currency,
     this.theme,
+    this.style,
   }) : placementWireKind = 'CreditPromotionAutoSize';
 
   /// Creates a configuration for a credit promotion badge placement.
@@ -15,6 +18,7 @@ final class KlarnaMessagingPlacementConfiguration {
     required this.amount,
     required this.currency,
     this.theme,
+    this.style,
   }) : placementWireKind = 'CreditPromotionBadge';
 
   /// Purchase amount in minor units.
@@ -25,6 +29,8 @@ final class KlarnaMessagingPlacementConfiguration {
 
   final KlarnaTheme? theme;
 
+  final KlarnaMessagingPlacementStyle? style;
+
   @internal
   final String placementWireKind;
 
@@ -34,8 +40,10 @@ final class KlarnaMessagingPlacementConfiguration {
       other.placementWireKind == placementWireKind &&
       other.amount == amount &&
       other.currency == currency &&
-      other.theme == theme;
+      other.theme == theme &&
+      other.style == style;
 
   @override
-  int get hashCode => Object.hash(placementWireKind, amount, currency, theme);
+  int get hashCode =>
+      Object.hash(placementWireKind, amount, currency, theme, style);
 }

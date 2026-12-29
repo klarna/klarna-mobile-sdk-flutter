@@ -10,8 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
-import com.klarna.mobile.sdk.api.KlarnaTheme
-import com.klarna.mobile.sdk.klarna.network.messaging.api.KlarnaMessagingPlacementConfiguration
 import com.klarna.mobile.sdk.klarna.network.messaging.api.KlarnaMessagingPlacementView
 import com.klarna.mobile.sdk.klarna_network_core.KnInstanceStore
 import io.flutter.plugin.common.BinaryMessenger
@@ -22,8 +20,9 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 
-class KlarnaMessagingPlacementViewFactory(
+internal class KlarnaMessagingPlacementViewFactory(
     private val messenger: BinaryMessenger? = null,
+    private val fontLoader: KlarnaMessagingFontLoader? = null,
     codec: MessageCodec<Any?> = StandardMessageCodec.INSTANCE,
 ) : PlatformViewFactory(codec) {
     override fun create(
@@ -33,7 +32,7 @@ class KlarnaMessagingPlacementViewFactory(
     ): PlatformView {
         @Suppress("UNCHECKED_CAST")
         val params = args as? Map<String, Any?> ?: emptyMap()
-        return KlarnaMessagingPlacementViewImpl(context, params, messenger)
+        return KlarnaMessagingPlacementViewImpl(context, params, messenger, fontLoader)
     }
 }
 
@@ -41,6 +40,7 @@ private class KlarnaMessagingPlacementViewImpl(
     private val context: Context,
     params: Map<String, Any?>,
     private val messenger: BinaryMessenger?,
+    private val fontLoader: KlarnaMessagingFontLoader?,
 ) : PlatformView,
     MethodChannel.MethodCallHandler {
     private val container = FrameLayout(context)
@@ -64,6 +64,7 @@ private class KlarnaMessagingPlacementViewImpl(
     private var preDrawTarget: View? = null
     private var lastReportedHeightDp: Int? = null
     private var lastNightMode: Int = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    private var lastFontScale: Float = context.resources.configuration.fontScale
 
     companion object {
         private const val TAG = "KlarnaMessaging"
@@ -100,13 +101,16 @@ private class KlarnaMessagingPlacementViewImpl(
 
     private fun handleConfigurationChanged(newConfig: Configuration) {
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (newNightMode == lastNightMode) return
+        val needsRebuild =
+            KlarnaMessagingParsing.needsRebuildOnConfigurationChange(
+                themeKind = KlarnaMessagingParsing.resolveThemeKind(currentParams["theme"] as? String),
+                nightModeChanged = newNightMode != lastNightMode,
+                fontScaleChanged = newConfig.fontScale != lastFontScale,
+            )
         lastNightMode = newNightMode
-
-        val isAutomatic = KlarnaMessagingParsing.resolveThemeKind(currentParams["theme"] as? String) == MessagingThemeKind.AUTOMATIC
-        if (isAutomatic) {
-            val themedContext = context.createConfigurationContext(newConfig)
-            handler.post { buildPlacement(currentParams, themedContext) }
+        lastFontScale = newConfig.fontScale
+        if (needsRebuild) {
+            buildPlacement(currentParams, context.createConfigurationContext(newConfig))
         }
     }
 
@@ -118,17 +122,8 @@ private class KlarnaMessagingPlacementViewImpl(
             "setProps" -> {
                 @Suppress("UNCHECKED_CAST")
                 val newProps = call.arguments as? Map<String, Any?> ?: emptyMap()
-                val previous = currentParams.toMap()
+                val needsRebuild = KlarnaMessagingParsing.needsRebuild(currentParams, newProps)
                 currentParams.putAll(newProps)
-
-                fun changed(key: String): Boolean = newProps.containsKey(key) && newProps[key] != previous[key]
-
-                val needsRebuild =
-                    changed("instanceId") ||
-                        changed("placementType") ||
-                        changed("theme") ||
-                        changed("amount") ||
-                        changed("currency")
 
                 if (needsRebuild) {
                     handler.post { buildPlacement(currentParams) }
@@ -152,6 +147,11 @@ private class KlarnaMessagingPlacementViewImpl(
         placementView = null
         lastReportedHeightDp = null
 
+        // Flutter sets the direction only when it creates the view.
+        KlarnaMessagingParsing.parseLayoutDirection(params["layoutDirection"])?.let {
+            container.layoutDirection = it
+        }
+
         val amount = KlarnaMessagingParsing.parseAmount(params["amount"] as? String) ?: return
         val currency = params["currency"] as? String
         if (currency.isNullOrEmpty()) return
@@ -165,13 +165,17 @@ private class KlarnaMessagingPlacementViewImpl(
             }
 
         try {
-            val theme = parseTheme(params["theme"] as? String)
+            val style =
+                KlarnaMessagingNativeMapping.buildStyle(params) { asset ->
+                    fontLoader?.load(viewContext, asset)
+                }
             val configuration =
-                buildConfiguration(
+                KlarnaMessagingNativeMapping.buildConfiguration(
                     params["placementType"] as? String,
-                    theme,
+                    KlarnaMessagingNativeMapping.toTheme(params["theme"] as? String),
                     amount,
                     currency,
+                    style,
                 )
             val view = KlarnaMessagingPlacementView(viewContext, klarna, configuration)
             container.addView(
@@ -245,29 +249,4 @@ private class KlarnaMessagingPlacementViewImpl(
     private fun dispatchResized(height: Double) {
         flutterApi?.onResized(viewId, height) { }
     }
-
-    private fun parseTheme(value: String?): KlarnaTheme? =
-        when (KlarnaMessagingParsing.resolveThemeKind(value)) {
-            MessagingThemeKind.LIGHT -> KlarnaTheme.LIGHT
-            MessagingThemeKind.DARK -> KlarnaTheme.DARK
-            MessagingThemeKind.AUTOMATIC -> KlarnaTheme.AUTOMATIC
-            null -> null
-        }
-
-    private fun buildConfiguration(
-        placementType: String?,
-        theme: KlarnaTheme?,
-        amount: Long,
-        currency: String,
-    ): KlarnaMessagingPlacementConfiguration =
-        when (KlarnaMessagingParsing.resolvePlacementKind(placementType)) {
-            MessagingPlacementKind.BADGE -> {
-                KlarnaMessagingPlacementConfiguration.CreditPromotionBadge(theme, amount, currency)
-            }
-
-            MessagingPlacementKind.AUTO_SIZE -> {
-                KlarnaMessagingPlacementConfiguration.CreditPromotionAutoSize(theme, amount, currency)
-            }
-        }
-
 }
