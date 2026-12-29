@@ -16,7 +16,10 @@ class KlarnaNetworkMessagingPlugin :
 
         binding.platformViewRegistry.registerViewFactory(
             "com.klarna.mobile.sdk/messaging_placement",
-            KlarnaMessagingPlacementViewFactory(binding.binaryMessenger),
+            KlarnaMessagingPlacementViewFactory(
+                binding.binaryMessenger,
+                KlarnaMessagingFontLoader(binding.flutterAssets),
+            ),
         )
     }
 

@@ -5,9 +5,13 @@ import 'package:klarna_network_messaging/klarna_network_messaging.dart';
 import 'prequalification_display.dart';
 
 /// Demonstrates the Klarna messaging operations: the native placement (with
-/// pickers for the placement type and theme) and prequalification, sharing one
-/// amount/currency input.
+/// pickers for the placement type, theme and style) and prequalification,
+/// sharing one amount/currency input.
 enum _PlacementKind { autoSize, badge }
+
+const _kDemoFontAsset = 'assets/fonts/Pacifico-Regular.ttf';
+
+const _kUndeclaredFontAsset = 'assets/fonts/Missing.ttf';
 
 enum _Operation { placement, prequalification }
 
@@ -30,6 +34,14 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
   String _status = 'Ready';
 
   KlarnaMessagingPlacementConfiguration? _rendered;
+  _PlacementKind _renderedKind = _PlacementKind.autoSize;
+
+  KlarnaMessagingTextAlignment? _textAlignment;
+  KlarnaMessagingBadgeAlignment? _badgeAlignment;
+  String? _fontAsset;
+  double? _fontSize;
+  Color? _textColor;
+  Color? _backgroundColor;
 
   bool _prequalifying = false;
   String? _prequalificationResult;
@@ -61,6 +73,7 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
     }
     setState(() {
       _status = 'Ready';
+      _renderedKind = _kind;
       _rendered = switch (_kind) {
         _PlacementKind.autoSize =>
           KlarnaMessagingPlacementConfiguration.creditPromotionAutoSize(
@@ -116,6 +129,38 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
     }
   }
 
+  KlarnaMessagingPlacementStyle? get _style {
+    final style = KlarnaMessagingPlacementStyle(
+      textAlignment: _textAlignment,
+      badgeAlignment: _badgeAlignment,
+      fontAsset: _fontAsset,
+      fontSize: _fontSize,
+      textColor: _textColor,
+    );
+    return style == const KlarnaMessagingPlacementStyle() ? null : style;
+  }
+
+  KlarnaMessagingPlacementConfiguration _styled(
+    KlarnaMessagingPlacementConfiguration base,
+  ) {
+    return switch (_renderedKind) {
+      _PlacementKind.autoSize =>
+        KlarnaMessagingPlacementConfiguration.creditPromotionAutoSize(
+          amount: base.amount,
+          currency: base.currency,
+          theme: base.theme,
+          style: _style,
+        ),
+      _PlacementKind.badge =>
+        KlarnaMessagingPlacementConfiguration.creditPromotionBadge(
+          amount: base.amount,
+          currency: base.currency,
+          theme: base.theme,
+          style: _style,
+        ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final rendered = _rendered;
@@ -154,6 +199,7 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
               _theme,
               (v) => setState(() => _theme = v),
             ),
+            ..._styleControls(),
           ],
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -190,13 +236,16 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
             if (rendered == null)
               const Text('Enter an amount and currency, then tap Render.')
             else
-              KlarnaMessagingPlacementView(
-                key: ValueKey(
-                  '$_kind-${rendered.theme}-'
-                  '${rendered.amount}-${rendered.currency}',
+              ColoredBox(
+                color: _backgroundColor ?? Colors.transparent,
+                child: KlarnaMessagingPlacementView(
+                  key: ValueKey(
+                    '$_renderedKind-${rendered.theme}-'
+                    '${rendered.amount}-${rendered.currency}',
+                  ),
+                  instance: widget.klarna,
+                  configuration: _styled(rendered),
                 ),
-                instance: widget.klarna,
-                configuration: rendered,
               ),
           ] else ...[
             const Text(
@@ -232,6 +281,94 @@ class _MessagingPlacementScreenState extends State<MessagingPlacementScreen> {
                 isError: true,
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _styleControls() => [
+        const Divider(),
+        Text('Style', style: Theme.of(context).textTheme.titleSmall),
+        _optionPicker<KlarnaMessagingTextAlignment>(
+          'Text alignment',
+          {
+            for (final value in KlarnaMessagingTextAlignment.values)
+              value.name: value,
+          },
+          _textAlignment,
+          (v) => setState(() => _textAlignment = v),
+        ),
+        _optionPicker<KlarnaMessagingBadgeAlignment>(
+          'Badge alignment',
+          {
+            for (final value in KlarnaMessagingBadgeAlignment.values)
+              value.name: value,
+          },
+          _badgeAlignment,
+          (v) => setState(() => _badgeAlignment = v),
+        ),
+        _optionPicker<String>(
+          'Font',
+          const {
+            'Pacifico': _kDemoFontAsset,
+            'Missing file': _kUndeclaredFontAsset
+          },
+          _fontAsset,
+          (v) => setState(() => _fontAsset = v),
+        ),
+        _optionPicker<double>(
+          'Font size',
+          const {'10': 10, '14': 14, '18': 18},
+          _fontSize,
+          (v) => setState(() => _fontSize = v),
+        ),
+        _optionPicker<Color>(
+          'Text color',
+          const {
+            'Brand purple': Color(0xFF6B2FBF),
+            'Red, 50% alpha': Color(0x80D32F2F),
+            'White': Color(0xFFFFFFFF),
+          },
+          _textColor,
+          (v) => setState(() => _textColor = v),
+        ),
+        _optionPicker<Color>(
+          'Background',
+          const {
+            'Light grey': Color(0xFFF5F5F5),
+            'Dark': Color(0xFF1A1A1A),
+            'Yellow': Color(0xFFFFE082),
+          },
+          _backgroundColor,
+          (v) => setState(() => _backgroundColor = v),
+        ),
+        const Divider(),
+      ];
+
+  Widget _optionPicker<T extends Object>(
+    String label,
+    Map<String, T> options,
+    T? selected,
+    ValueChanged<T?> onChanged,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label),
+          DropdownButton<T?>(
+            value: selected,
+            items: [
+              const DropdownMenuItem(value: null, child: Text('unset')),
+              for (final entry in options.entries)
+                DropdownMenuItem<T?>(
+                  value: entry.value,
+                  child: Text(entry.key),
+                ),
+            ],
+            onChanged: onChanged,
+          ),
         ],
       ),
     );

@@ -10,7 +10,8 @@
     <application
         android:name="${applicationName}"
         android:label="Klarna Mobile SDK Flutter Test App"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
             android:launchMode="singleTop"

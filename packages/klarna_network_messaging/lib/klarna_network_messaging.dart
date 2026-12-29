@@ -15,3 +15,8 @@ export 'src/klarna_messaging_prequalification.dart'
         KlarnaMessagingPrequalificationData,
         KlarnaMessagingPrequalificationResult,
         KlarnaNetworkMessagingX;
+export 'src/klarna_messaging_style.dart'
+    show
+        KlarnaMessagingBadgeAlignment,
+        KlarnaMessagingPlacementStyle,
+        KlarnaMessagingTextAlignment;

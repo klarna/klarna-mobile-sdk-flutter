@@ -8,7 +8,10 @@ public class KlarnaNetworkMessagingPlugin: NSObject, FlutterPlugin {
     let api = KnMessagingHostApiImpl()
     KnMessagingHostApiSetup.setUp(binaryMessenger: messenger, api: api)
 
-    let factory = KlarnaMessagingPlacementViewFactory(messenger: messenger)
+    let factory = KlarnaMessagingPlacementViewFactory(
+      messenger: messenger,
+      fontLoader: KlarnaMessagingFontLoader(registrar: registrar)
+    )
     registrar.register(factory, withId: "com.klarna.mobile.sdk/messaging_placement")
   }
 }

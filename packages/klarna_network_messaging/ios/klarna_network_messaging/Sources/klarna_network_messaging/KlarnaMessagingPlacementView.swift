@@ -7,9 +7,11 @@ import UIKit
 
 class KlarnaMessagingPlacementViewFactory: NSObject, FlutterPlatformViewFactory {
   private let messenger: FlutterBinaryMessenger
+  private let fontLoader: KlarnaMessagingFontLoader?
 
-  init(messenger: FlutterBinaryMessenger) {
+  init(messenger: FlutterBinaryMessenger, fontLoader: KlarnaMessagingFontLoader? = nil) {
     self.messenger = messenger
+    self.fontLoader = fontLoader
     super.init()
   }
 
@@ -21,7 +23,8 @@ class KlarnaMessagingPlacementViewFactory: NSObject, FlutterPlatformViewFactory 
     withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?
   ) -> FlutterPlatformView {
     let params = args as? [String: Any] ?? [:]
-    return KlarnaMessagingPlacementViewWrapper(frame: frame, params: params, messenger: messenger)
+    return KlarnaMessagingPlacementViewWrapper(
+      frame: frame, params: params, messenger: messenger, fontLoader: fontLoader)
   }
 }
 
@@ -31,15 +34,26 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
   private let flutterApi: KnMessagingFlutterApi
   private let methodChannel: FlutterMethodChannel
 
+  private let fontLoader: KlarnaMessagingFontLoader?
+
   private var placementView: UIView?
   private var heightObserver: KlarnaMessagingHeightObserver?
+  private var contentSizeObserver: NSObjectProtocol?
+  /// The native view doesn't re-scale a `UIFontMetrics` font when the system text size changes.
+  private var usesScaledFont = false
 
-  private struct Props {
+  struct Props {
     var instanceId: String
     var placementType: String
     var theme: String
     var amount: String
     var currency: String
+    var textAlignment: String?
+    var badgeAlignment: String?
+    var fontAsset: String?
+    var fontSize: Double?
+    var textColor: Any?
+    var layoutDirection: String?
 
     init(_ params: [String: Any]) {
       self.instanceId = params["instanceId"] as? String ?? ""
@@ -47,6 +61,12 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
       self.theme = params["theme"] as? String ?? ""
       self.amount = params["amount"] as? String ?? ""
       self.currency = params["currency"] as? String ?? ""
+      self.textAlignment = params["textAlignment"] as? String
+      self.badgeAlignment = params["badgeAlignment"] as? String
+      self.fontAsset = params["fontAsset"] as? String
+      self.fontSize = KlarnaMessagingParsing.parseFontSize(params["fontSize"])
+      self.textColor = params["textColor"]
+      self.layoutDirection = params["layoutDirection"] as? String
     }
 
     func merging(_ params: [String: Any]) -> Props {
@@ -56,14 +76,31 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
       if let value = params["theme"] as? String { merged.theme = value }
       if let value = params["amount"] as? String { merged.amount = value }
       if let value = params["currency"] as? String { merged.currency = value }
+      // A style key sent as null clears the field.
+      if params.keys.contains("textAlignment") {
+        merged.textAlignment = params["textAlignment"] as? String
+      }
+      if params.keys.contains("badgeAlignment") {
+        merged.badgeAlignment = params["badgeAlignment"] as? String
+      }
+      if params.keys.contains("fontAsset") { merged.fontAsset = params["fontAsset"] as? String }
+      if params.keys.contains("fontSize") {
+        merged.fontSize = KlarnaMessagingParsing.parseFontSize(params["fontSize"])
+      }
+      if params.keys.contains("textColor") { merged.textColor = params["textColor"] }
+      if let value = params["layoutDirection"] as? String { merged.layoutDirection = value }
       return merged
     }
   }
 
   private var currentProps: Props
 
-  init(frame: CGRect, params: [String: Any], messenger: FlutterBinaryMessenger) {
+  init(
+    frame: CGRect, params: [String: Any], messenger: FlutterBinaryMessenger,
+    fontLoader: KlarnaMessagingFontLoader? = nil
+  ) {
     self.container = UIView(frame: frame)
+    self.fontLoader = fontLoader
     self.container.backgroundColor = .clear
     self.container.clipsToBounds = true
     self.viewId = (params["viewId"] as? Int64) ?? Int64(params["viewId"] as? Int ?? 0)
@@ -89,11 +126,21 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
       }
     }
 
+    contentSizeObserver = NotificationCenter.default.addObserver(
+      forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      guard let self, self.usesScaledFont else { return }
+      self.buildPlacement(props: self.currentProps)
+    }
+
     buildPlacement(props: currentProps)
   }
 
   deinit {
     methodChannel.setMethodCallHandler(nil)
+    if let contentSizeObserver {
+      NotificationCenter.default.removeObserver(contentSizeObserver)
+    }
     heightObserver?.stopObserving()
   }
 
@@ -109,6 +156,7 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     heightObserver = nil
     placementView?.removeFromSuperview()
     placementView = nil
+    usesScaledFont = false
 
     guard !props.instanceId.isEmpty, !props.currency.isEmpty,
       let amount = KlarnaMessagingParsing.parseAmount(props.amount)
@@ -122,11 +170,16 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     }
 
     let theme = Self.parseTheme(props.theme)
+    let style = Self.makeStyle(props: props) { [fontLoader] asset, size in
+      fontLoader?.font(forAsset: asset, size: size)
+    }
+    usesScaledFont = style?.font != nil
     let configuration = Self.makeConfiguration(
       placementType: props.placementType,
       theme: theme,
       amount: amount,
-      currency: props.currency
+      currency: props.currency,
+      style: style
     )
     let view = KlarnaMessagingPlacementView(klarna: klarna, configuration: configuration)
     switch theme {
@@ -137,7 +190,9 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     default:
       view.overrideUserInterfaceStyle = .unspecified
     }
-    view.backgroundColor = .clear
+    let semanticContentAttribute = KlarnaMessagingParsing.semanticContentAttribute(
+      forLayoutDirection: props.layoutDirection)
+    Self.forceLayoutDirection(semanticContentAttribute, on: view)
     view.translatesAutoresizingMaskIntoConstraints = false
 
     container.addSubview(view)
@@ -149,7 +204,11 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     placementView = view
 
     let observer = KlarnaMessagingHeightObserver(delayIntervals: [0.1, 0.5, 1.5, 3.0, 6.0])
-    observer.onHeightChanged = { [weak self] height in
+    observer.onHeightChanged = { [weak self, weak view] height in
+      // The subviews added when the content arrives need the direction too.
+      if let view {
+        KlarnaMessagingPlacementViewWrapper.forceLayoutDirection(semanticContentAttribute, on: view)
+      }
       self?.flutterApi.onResized(viewId: self?.viewId ?? 0, height: Double(height)) { _ in }
     }
     observer.onNoContent = { [weak self] in
@@ -157,6 +216,12 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     }
     observer.observe(view, in: container)
     heightObserver = observer
+  }
+
+  /// Subviews don't inherit `semanticContentAttribute`, so it's set on each one.
+  static func forceLayoutDirection(_ attribute: UISemanticContentAttribute, on view: UIView) {
+    view.semanticContentAttribute = attribute
+    view.subviews.forEach { forceLayoutDirection(attribute, on: $0) }
   }
 
   static func parseTheme(_ value: String) -> KlarnaTheme? {
@@ -168,17 +233,56 @@ class KlarnaMessagingPlacementViewWrapper: NSObject, FlutterPlatformView {
     }
   }
 
+  static func makeStyle(
+    props: Props, loadFont: (String, CGFloat) -> UIFont?
+  ) -> KlarnaMessagingPlacementStyle? {
+    let textAlignment = parseTextAlignment(props.textAlignment)
+    let badgeAlignment = parseBadgeAlignment(props.badgeAlignment)
+    let font = KlarnaMessagingParsing.makeFont(
+      fontAsset: props.fontAsset, fontSize: props.fontSize, loadFont: loadFont)
+    let textColor = KlarnaMessagingParsing.parseColor(props.textColor)
+    if textAlignment == nil, badgeAlignment == nil, font == nil, textColor == nil {
+      return nil
+    }
+    return KlarnaMessagingPlacementStyle(
+      textAlignment: textAlignment,
+      badgeAlignment: badgeAlignment,
+      font: font,
+      textColor: textColor
+    )
+  }
+
+  static func parseTextAlignment(_ value: Any?) -> KlarnaMessagingTextAlignment? {
+    switch KlarnaMessagingParsing.resolveTextAlignmentKind(value) {
+    case .start: return .leading
+    case .center: return .center
+    case .end: return .trailing
+    case nil: return nil
+    }
+  }
+
+  static func parseBadgeAlignment(_ value: Any?) -> KlarnaMessagingBadgeAlignment? {
+    switch KlarnaMessagingParsing.resolveBadgeAlignmentKind(value) {
+    case .start: return .leading
+    case .end: return .trailing
+    case .startOfText: return .leadingOfText
+    case nil: return nil
+    }
+  }
+
   static func makeConfiguration(
     placementType: String,
     theme: KlarnaTheme?,
     amount: Int,
-    currency: String
+    currency: String,
+    style: KlarnaMessagingPlacementStyle? = nil
   ) -> KlarnaMessagingPlacementConfiguration {
     switch KlarnaMessagingParsing.resolvePlacementKind(placementType) {
     case .badge:
-      return .creditPromotionBadge(amount: amount, currency: currency, theme: theme)
+      return .creditPromotionBadge(amount: amount, currency: currency, theme: theme, style: style)
     case .autoSize:
-      return .creditPromotionAutoSize(amount: amount, currency: currency, theme: theme)
+      return .creditPromotionAutoSize(
+        amount: amount, currency: currency, theme: theme, style: style)
     }
   }
 }

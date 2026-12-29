@@ -26,6 +26,8 @@ class _KlarnaNetworkInitializationScreenState
   final _returnUrl = TextEditingController(
     text: 'klarna-mobile-sdk-flutter://example',
   );
+  final _paymentAccountReference = TextEditingController();
+  final _paymentAcquiringAccountId = TextEditingController();
 
   Klarna? _klarna;
   bool _initializing = false;
@@ -43,6 +45,8 @@ class _KlarnaNetworkInitializationScreenState
     _locale.dispose();
     _sessionToken.dispose();
     _returnUrl.dispose();
+    _paymentAccountReference.dispose();
+    _paymentAcquiringAccountId.dispose();
     super.dispose();
   }
 
@@ -64,6 +68,26 @@ class _KlarnaNetworkInitializationScreenState
       return;
     }
 
+    final paymentAccountReference = _trimToNull(_paymentAccountReference.text);
+    final paymentAcquiringAccountId =
+        _trimToNull(_paymentAcquiringAccountId.text);
+    if ((paymentAccountReference == null) !=
+        (paymentAcquiringAccountId == null)) {
+      _show(
+        'Error',
+        'Payment Account Reference and Payment Acquiring Account ID must both be provided.',
+      );
+      return;
+    }
+
+    final acquiringConfig =
+        paymentAccountReference != null && paymentAcquiringAccountId != null
+            ? KlarnaAcquiringConfig(
+                paymentAccountReference: paymentAccountReference,
+                paymentAcquiringAccountId: paymentAcquiringAccountId,
+              )
+            : null;
+
     setState(() => _initializing = true);
     try {
       final network = await Klarna.initialize(
@@ -74,6 +98,7 @@ class _KlarnaNetworkInitializationScreenState
           accountId: _trimToNull(_accountId.text),
           locale: _trimToNull(_locale.text),
           klarnaNetworkSessionToken: _trimToNull(_sessionToken.text),
+          acquiringConfig: acquiringConfig,
         ),
       );
       if (!mounted) {
@@ -184,6 +209,8 @@ class _KlarnaNetworkInitializationScreenState
             _field('Klarna Network Session Token', _sessionToken),
             // App Return URL is iOS-only; Android doesn't handle it via the core SDK.
             if (!Platform.isAndroid) _field('App Return URL', _returnUrl),
+            _field('Payment Account Reference', _paymentAccountReference),
+            _field('Payment Acquiring Account ID', _paymentAcquiringAccountId),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: _initializing || _clearing || _klarna != null

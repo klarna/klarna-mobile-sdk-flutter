@@ -5,8 +5,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/klarna/klarna-mobile-sdk-ios",
       "state" : {
-        "revision" : "3e9e11b18926168f6b98f35b5deaadb051f45aff",
-        "version" : "2.16.1"
+        "revision" : "a58791c82cca4e04bf2c2f6d8957bf71463d2e3f",
+        "version" : "2.19.3"
       }
     }
   ],

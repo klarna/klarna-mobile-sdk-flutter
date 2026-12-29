@@ -1,7 +1,7 @@
 name: klarna_mobile_sdk_flutter_example
 description: Demonstrates how to use the klarna_mobile_sdk_flutter plugin.
 publish_to: "none"
-version: 2.2.0
+version: 2.3.0
 
 resolution: workspace
 
@@ -48,6 +48,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Open-licensed demo font (see assets/fonts/OFL.txt), loaded natively by the
+  # messaging placement through KlarnaMessagingPlacementStyle.fontAsset.
+  assets:
+    - assets/fonts/Pacifico-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
